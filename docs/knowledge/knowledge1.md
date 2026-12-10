@@ -72,6 +72,8 @@ for the must-read failure modes.
 - **Root Cause**: Voquill is Tauri (plugin-updater) — not portable; the native macOS equivalent is Sparkle. Also: release.sh's CFBundleVersion formula (MAJOR.MINOR digits) ignored PATCH and wasn't monotonic, which breaks Sparkle's version comparison.
 - **Fix**: Sparkle 2 via SwiftPM; EdDSA-signed appcast on a fixed `appcast` GitHub release tag; ad-hoc app + Library-Validation-off EdDSA trust path; inside-out signing (no `--deep`). release.sh now stamps a MONOTONIC CFBundleVersion via scripts/version-from-tag.sh; CI asserts plist↔tag↔appcast↔asset. See docs/plans/2026-06-15-sparkle-auto-updater.md.
 - **Rule**: Sparkle's CFBundleVersion must be a monotonic integer that exceeds every previously shipped value; never reuse a dotted semver or the MAJOR.MINOR-digits formula for it.
+- **[GOTCHA]** Reject leading zeros in each stable tag component before packing. Bash interprets
+  leading-zero integers as octal, so `v1.010.0` otherwise packs as `1.8.0`.
 - **Files**: Package.swift, Resources/Info.plist, Sources/App/UpdaterController.swift, NoNoiseMacApp.swift, ContentView.swift, release.sh, bundle.sh, .github/workflows/release.yml, scripts/version-from-tag.sh
 
 ### [DECISION] 2026-06-15 — Live meters: always-on control pump + popover-gated UI publish, isolated on MeterModel (@Valsaraj)

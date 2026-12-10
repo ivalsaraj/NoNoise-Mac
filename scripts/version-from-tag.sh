@@ -6,14 +6,16 @@
 #   short=<MAJOR.MINOR.PATCH>     # CFBundleShortVersionString (human/display)
 #   build=<monotonic integer>     # CFBundleVersion (Sparkle comparison key)
 #
-# On a non-stable tag (two-part, prerelease, malformed, or minor/patch >= 1000) it prints a
+# On a non-stable tag (two-part, prerelease, malformed, zero-padded, or minor/patch >= 1000) it prints a
 # diagnostic to stderr and exits 1. CFBundleVersion MUST be monotonic because Sparkle's
 # SUStandardVersionComparator compares it against the installed bundle version.
 set -euo pipefail
 
 tag="${1:-}"
 
-if [[ ! "$tag" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+# SemVer disallows leading zeros, which Bash would otherwise interpret as octal.
+component='0|[1-9][0-9]*'
+if [[ ! "$tag" =~ ^v($component)\.($component)\.($component)$ ]]; then
     echo "version-from-tag: '$tag' is not a stable vMAJOR.MINOR.PATCH tag" >&2
     exit 1
 fi
