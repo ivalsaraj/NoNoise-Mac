@@ -39,6 +39,9 @@ assert_reject 1.2.3
 assert_reject vfoo
 assert_reject v1.2.3.4
 assert_reject v1.1000.0
+assert_reject v01.2.3
+assert_reject v1.010.0
+assert_reject v1.2.007
 assert_reject ""
 
 if [ "$fail" -ne 0 ]; then echo "TESTS FAILED"; exit 1; fi

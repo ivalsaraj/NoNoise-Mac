@@ -45,10 +45,11 @@ fi
 
 TAG="v$VERSION"
 
-if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "Error: Version must be in semver format (e.g., 1.2.0)"
+# Resolve the version and monotonic Sparkle build before prompting for release notes.
+if ! VERS=$(./scripts/version-from-tag.sh "$TAG"); then
   exit 1
 fi
+eval "$VERS"   # sets short and build
 
 echo "🚀 Releasing NoNoise Mac v$VERSION"
 echo ""
@@ -103,22 +104,12 @@ if [ ! -f "$PLIST_FILE" ]; then
 fi
 
 echo "📝 Updating version in $PLIST_FILE"
-# CFBundleVersion must be a MONOTONIC integer for Sparkle (see scripts/version-from-tag.sh).
-# The old "MAJOR.MINOR digits" formula ignored PATCH and wasn't monotonic across minors.
-if VERS=$(./scripts/version-from-tag.sh "$TAG"); then
-  eval "$VERS"   # sets short (== $VERSION) and build
-  BUILD_NUMBER="$build"
-else
-  echo "❌ Error: version-from-tag.sh rejected $TAG"
-  exit 1
-fi
-
 if command -v plutil &> /dev/null; then
-  plutil -replace CFBundleShortVersionString -string "$VERSION" "$PLIST_FILE"
-  plutil -replace CFBundleVersion -string "${BUILD_NUMBER}" "$PLIST_FILE"
+  plutil -replace CFBundleShortVersionString -string "$short" "$PLIST_FILE"
+  plutil -replace CFBundleVersion -string "${build}" "$PLIST_FILE"
 else
-  sed -i '' "/<key>CFBundleShortVersionString<\/key>/,/<\/string>/ s/<string>.*<\/string>/<string>$VERSION<\/string>/" "$PLIST_FILE"
-  sed -i '' "/<key>CFBundleVersion<\/key>/,/<\/string>/ s/<string>.*<\/string>/<string>${BUILD_NUMBER}<\/string>/" "$PLIST_FILE"
+  sed -i '' "/<key>CFBundleShortVersionString<\/key>/,/<\/string>/ s/<string>.*<\/string>/<string>$short<\/string>/" "$PLIST_FILE"
+  sed -i '' "/<key>CFBundleVersion<\/key>/,/<\/string>/ s/<string>.*<\/string>/<string>${build}<\/string>/" "$PLIST_FILE"
 fi
 
 echo "✅ Version updated to $VERSION"
