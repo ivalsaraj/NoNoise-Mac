@@ -48,7 +48,7 @@ struct NoNoiseMacApp: App {
         MenuBarExtra {
             ContentView(audioModel: audioModel, dispatcher: dispatcher, hotkeyManager: hotkeyManager, updaterController: updaterController, launchAtLoginManager: launchAtLoginManager)
         } label: {
-            Image(nsImage: NoNoiseLogoImage.menuBar(isActive: audioModel.isAIEnabled))
+            Image(nsImage: NoNoiseLogoImage.menuBar(isCleaning: audioModel.incomingCleanupStatus.isActivelyCleaning))
         }
         .menuBarExtraStyle(.window)
         // `nonoisemac://` opens are handled by AppDelegate.application(_:open:) (wired at launch

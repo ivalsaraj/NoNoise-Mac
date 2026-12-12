@@ -15,6 +15,9 @@ public enum IncomingCleanupStatus: Equatable {
     /// User enabled it but `start()` returned false (commonly first-run TCC denial). The toggle
     /// stays on so granting permission + re-toggling retries.
     case failed
+
+    /// True only while Clean Incoming is genuinely active and cleaning incoming audio.
+    public var isActivelyCleaning: Bool { self == .cleaning }
 }
 
 /// Pure, headless-testable decisions for the tap-based incoming path. Kept OUT of the

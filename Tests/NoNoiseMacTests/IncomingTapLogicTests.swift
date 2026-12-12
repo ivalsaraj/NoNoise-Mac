@@ -35,4 +35,13 @@ final class IncomingTapLogicTests: XCTestCase {
     func testRebuildWhenTapDied() {
         XCTAssertEqual(IncomingTapLogic.repinDecision(tapAlive: false), .rebuild)
     }
+
+    // MARK: menu-bar active cleaning predicate (#22)
+
+    func testIsActivelyCleaningTrueOnlyWhenCleaning() {
+        XCTAssertTrue(IncomingCleanupStatus.cleaning.isActivelyCleaning)
+        XCTAssertFalse(IncomingCleanupStatus.off.isActivelyCleaning)
+        XCTAssertFalse(IncomingCleanupStatus.unavailable.isActivelyCleaning)
+        XCTAssertFalse(IncomingCleanupStatus.failed.isActivelyCleaning)
+    }
 }

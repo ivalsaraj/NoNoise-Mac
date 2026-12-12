@@ -2,17 +2,18 @@ import SwiftUI
 import AppKit
 
 enum NoNoiseLogoImage {
-    // The status icon is byte-identical regardless of AI state — the drawing fills with
-    // `NSColor.labelColor` unconditionally and never branches on `isActive`. So the offscreen
-    // `lockFocus` render is run exactly once and cached; re-rendering it on every MenuBarExtra
-    // Scene re-evaluation (25×/sec while telemetry stormed) was pure main-thread waste that
-    // slowed popover presentation. If the icon is ever made to reflect AI on/off, swap this for
-    // two cached variants keyed on `isActive`.
-    private static let cachedBar: NSImage = renderBar()
+    // Two pre-rendered static images cached once to avoid offscreen lockFocus work on
+    // MenuBarExtra Scene re-evaluations. The active accent (#FFC737) MUST NOT be a
+    // template image, or macOS discards its colour and re-tints it as a monochrome mask.
+    private static let idleBar: NSImage = renderBar(fill: .labelColor, isTemplate: true)
+    private static let activeBar: NSImage = renderBar(
+        fill: NSColor(srgbRed: 1.0, green: 199.0 / 255.0, blue: 55.0 / 255.0, alpha: 1.0),
+        isTemplate: false
+    )
 
-    static func menuBar(isActive: Bool) -> NSImage { cachedBar }
+    static func menuBar(isCleaning: Bool) -> NSImage { isCleaning ? activeBar : idleBar }
 
-    private static func renderBar() -> NSImage {
+    private static func renderBar(fill: NSColor, isTemplate: Bool) -> NSImage {
         let size = NSSize(width: 18, height: 18)
         let image = NSImage(size: size)
 
@@ -20,8 +21,7 @@ enum NoNoiseLogoImage {
         NSColor.clear.setFill()
         NSRect(origin: .zero, size: size).fill()
 
-        let barColor = NSColor.labelColor
-        barColor.setFill()
+        fill.setFill()
 
         let bars: [(x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat)] = [
             (1.5, 5.6, 2.2, 6.8),
@@ -37,7 +37,7 @@ enum NoNoiseLogoImage {
         }
 
         image.unlockFocus()
-        image.isTemplate = true
+        image.isTemplate = isTemplate
         return image
     }
 }
