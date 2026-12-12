@@ -6,6 +6,59 @@ final class NoNoiseMacDSPTests: XCTestCase {
         XCTAssertTrue(true)
     }
 
+    func testAlignedDryFrameOffsetMatchesTwoFrameLookahead() {
+        XCTAssertEqual(DeepFilterNetDSP.alignedDryFrameOffset(), 7 * 962)
+        XCTAssertEqual(DeepFilterNetDSP.alignedDryFrameOffset(historyFrames: 10, lookaheadFrames: 0, frameFloats: 962), 9 * 962)
+    }
+
+    func testWetAndDryPathsAreTimeAlignedAtZeroLag() async {
+        let wetDsp = DeepFilterNetDSP()
+        let dryDsp = DeepFilterNetDSP()
+        let r1 = await wetDsp.waitUntilReady()
+        let r2 = await dryDsp.waitUntilReady()
+        XCTAssertTrue(r1 && r2)
+        wetDsp.suppressionStrength = 1.0
+        dryDsp.suppressionStrength = 0.0
+
+        // Voice-like harmonic burst from sample 2400..7200 inside 14400 samples.
+        let n = 14400
+        var input = [Float](repeating: 0, count: n)
+        for i in 2400..<7200 {
+            let t = Float(i) / 48000.0
+            input[i] = 0.3 * sinf(2 * .pi * 200 * t) + 0.2 * sinf(2 * .pi * 400 * t) + 0.1 * sinf(2 * .pi * 800 * t)
+        }
+        var wetOut = [Float](repeating: 0, count: n)
+        var dryOut = [Float](repeating: 0, count: n)
+        input.withUnsafeBufferPointer { inPtr in
+            wetOut.withUnsafeMutableBufferPointer { outPtr in
+                wetDsp.process(input: inPtr.baseAddress!, count: n, output: outPtr.baseAddress!)
+            }
+            dryOut.withUnsafeMutableBufferPointer { outPtr in
+                dryDsp.process(input: inPtr.baseAddress!, count: n, output: outPtr.baseAddress!)
+            }
+        }
+
+        // Cross-correlate wetOut[i + lag] with dryOut[i] across hop offsets -4...6.
+        // Peak correlation must land at lag = 0 hops (no 20ms echo misalignment).
+        var bestHop = -99
+        var bestCorr: Float = -1e30
+        for hop in -4...6 {
+            let lag = hop * 480
+            var corr: Float = 0
+            for i in 2400..<7200 {
+                let j = i + lag
+                if j >= 0 && j < n {
+                    corr += dryOut[i] * wetOut[j]
+                }
+            }
+            if corr > bestCorr {
+                bestCorr = corr
+                bestHop = hop
+            }
+        }
+        XCTAssertEqual(bestHop, 0, "Dry and wet spectra must align at 0-hop lag to prevent echo at partial suppression strength")
+    }
+
     func testErbBandsPartition481Bins() {
         // libDF erb_fb partitions the 481 FFT bins into 32 contiguous, non-overlapping
         // bands. The sizes must sum to exactly fft_size/2 + 1 = 481.

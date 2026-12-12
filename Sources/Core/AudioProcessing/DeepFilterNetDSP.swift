@@ -133,6 +133,21 @@ class DeepFilterNetDSP {
     /// (minGain = 0 → the model may fully suppress a bin).
     static let maxAttenuationLimitDb: Float = 100.0
 
+    /// DeepFilterNet3's internal lookahead delay in STFT hops (2 frames = 20 ms at 48 kHz / 480-sample hop).
+    /// `enhanced_spec` corresponds to the dry input frame from `modelLookaheadFrames` hops ago, which already
+    /// lives in chronological `specScratch` (10 frames × 962 floats) at index `specHistoryFrames - 1 - modelLookaheadFrames`.
+    static let specHistoryFrames: Int = 10
+    static let specFrameFloats: Int = 481 * 2
+    static let modelLookaheadFrames: Int = 2
+
+    /// Starting float offset in chronological `specScratch` for the dry frame time-aligned with `enhanced_spec`.
+    static func alignedDryFrameOffset(historyFrames: Int = specHistoryFrames,
+                                      lookaheadFrames: Int = modelLookaheadFrames,
+                                      frameFloats: Int = specFrameFloats) -> Int {
+        let frameIndex = max(0, historyFrames - 1 - lookaheadFrames)
+        return frameIndex * frameFloats
+    }
+
     /// True once the CoreML model has finished loading. Offline jobs must wait
     /// before calling `process` — otherwise output is passthrough STFT only.
     public var isReady: Bool { isModelLoaded }
@@ -518,12 +533,15 @@ class DeepFilterNetDSP {
                 let zero = NSNumber(value: 0)
                 let one = NSNumber(value: 1)
 
-                // Blend the wet (enhanced) spectrum against the dry (original)
-                // spectrum held in rawSpecScratch, applying the attenuation floor
-                // then the wet/dry mix. Default (strength=1, no limit) returns wet
-                // unchanged (see resolveOutputBin fast path) — no regression.
+                // Blend the wet (enhanced) spectrum against the time-aligned dry
+                // (original) spectrum from `modelLookaheadFrames` hops ago in
+                // `specScratch` (matching DeepFilterNet3's 2-frame / 20 ms lookahead
+                // so partial suppression does not mix misaligned frames and create echo).
+                // Default (strength=1, no limit) returns wet unchanged (see resolveOutputBin
+                // fast path) — no regression.
                 let strength = suppressionStrength
                 let minG = Self.minGain(forAttenuationDb: attenuationLimitDb)
+                let dryBase = Self.alignedDryFrameOffset()
                 var actWeightSum: Float = 0     // Σ dryMag (energy weight)
                 var actValueSum: Float = 0      // Σ dryMag · binActivity
                 for i in 0..<481 {
@@ -531,15 +549,17 @@ class DeepFilterNetDSP {
                     // enhanced is 5D [1,1,1,481,2] — enhanced complex spec (wet).
                     let wetR = enhanced[[zero, zero, zero, iNum, zero] as [NSNumber]].floatValue
                     let wetI = enhanced[[zero, zero, zero, iNum, one]  as [NSNumber]].floatValue
+                    let dryR = specScratch[dryBase + i*2]
+                    let dryI = specScratch[dryBase + i*2 + 1]
                     let (outR, outI) = Self.resolveOutputBin(
-                        dryR: rawSpecScratch[i*2], dryI: rawSpecScratch[i*2 + 1],
+                        dryR: dryR, dryI: dryI,
                         wetR: wetR, wetI: wetI,
                         strength: strength, minGain: minG)
                     realOut[i] = outR
                     imaginaryOut[i] = outI
                     // AI-activity (telemetry only): energy-weighted per-bin reduction
-                    // of the model's enhanced (wet) magnitude vs. the dry magnitude.
-                    let dMag = sqrtf(rawSpecScratch[i*2] * rawSpecScratch[i*2] + rawSpecScratch[i*2+1] * rawSpecScratch[i*2+1])
+                    // of the model's enhanced (wet) magnitude vs. the time-aligned dry magnitude.
+                    let dMag = sqrtf(dryR * dryR + dryI * dryI)
                     let wMag = sqrtf(wetR * wetR + wetI * wetI)
                     let act = Self.binActivity(dryMag: dMag, wetMag: wMag)
                     actWeightSum += dMag
