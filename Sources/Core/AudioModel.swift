@@ -20,6 +20,13 @@ public class AudioModel: NSObject, ObservableObject, AVCaptureAudioDataOutputSam
              setupCaptureSession()
         }
     }
+    /// Input-device memory for `fetchInputDevices()`: the device to put back when it returns after
+    /// vanishing (AirPods put away, then put back in), plus the UIDs from the previous scan so a
+    /// just-appeared device can be told apart from one that was already there. The decisions live
+    /// in `InputDeviceSelection` so they are headlessly testable.
+    private var rememberedInputUID: String = ""
+    private var rememberedInputName: String = ""
+    private var knownInputUIDs: Set<String> = []
     @Published public var errorMessage: String?
     @Published public var activeOutputDeviceName: String = "Unknown"
     @Published public var permissionStatus: String = "Unknown"
@@ -909,17 +916,26 @@ public class AudioModel: NSObject, ObservableObject, AVCaptureAudioDataOutputSam
         devs.sort { $0.localizedName < $1.localizedName }
         
         DispatchQueue.main.async {
+            // Read the state the resolver needs BEFORE swapping in the new list: the outgoing
+            // selection's name is only available from the list we still hold.
+            let currentUID = self.selectedInputDeviceID
+            let currentName = self.inputDevices.first(where: { $0.uniqueID == currentUID })?.localizedName
             self.inputDevices = devs
-            if devs.contains(where: { $0.uniqueID == self.selectedInputDeviceID }) {
-                return
-            }
-            if let defaultDev = AVCaptureDevice.default(for: .audio),
-               devs.contains(where: { $0.uniqueID == defaultDev.uniqueID }) {
-                self.selectedInputDeviceID = defaultDev.uniqueID
-            } else if let first = devs.first {
-                self.selectedInputDeviceID = first.uniqueID
-            } else {
-                self.selectedInputDeviceID = ""
+
+            let resolution = InputDeviceSelection.resolve(
+                devices: devs.map { InputDeviceSelection.Device(uid: $0.uniqueID, name: $0.localizedName) },
+                previousUIDs: self.knownInputUIDs,
+                currentUID: currentUID,
+                currentName: currentName,
+                rememberedUID: self.rememberedInputUID,
+                rememberedName: self.rememberedInputName,
+                defaultUID: AVCaptureDevice.default(for: .audio)?.uniqueID)
+
+            self.knownInputUIDs = Set(devs.map { $0.uniqueID })
+            self.rememberedInputUID = resolution.rememberedUID
+            self.rememberedInputName = resolution.rememberedName
+            if case .set(let uid) = resolution.selection {
+                self.selectedInputDeviceID = uid
             }
         }
     }
