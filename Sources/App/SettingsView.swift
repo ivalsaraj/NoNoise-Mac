@@ -473,12 +473,8 @@ struct GeneralSettingsView: View {
 
     /// Status line driven by the never-lying `incomingCleanupStatus` (not the raw persisted flag).
     private var incomingStatusCaption: String? {
-        switch audioModel.incomingCleanupStatus {
-        case .unavailable: return "Requires macOS 14.4 or later"
-        case .off:         return nil
-        case .cleaning:    return "Cleaning all incoming audio"
-        case .failed:      return "Couldn’t start — allow audio capture in System Settings ▸ Privacy & Security"
-        }
+        IncomingTapLogic.statusCaption(audioModel.incomingCleanupStatus,
+                                       driverInstalled: audioModel.driverInstalled)
     }
 
     private var incomingStatusIcon: String {
